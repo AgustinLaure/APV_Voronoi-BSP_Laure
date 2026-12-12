@@ -1,7 +1,6 @@
 using UnityEngine;
 using System.Collections.Generic;
 using CustomMath;
-using UnityEditor.ShaderGraph;
 
 public class Voronoi : MonoBehaviour
 {
@@ -11,6 +10,8 @@ public class Voronoi : MonoBehaviour
     private List<Region> regions = new List<Region>();
     private bool isAllSet = false;
     private Color isPlayerInColor;
+
+    const float epsilon = 1e-06f;
 
     public class Region
     {
@@ -107,36 +108,131 @@ public class Voronoi : MonoBehaviour
             }
         }
 
-        //RemoveRedundantPlanes();
+        SetLimits();
+
+        RemoveRedundantPlanes();
+    }
+
+    private const int maxPlanesBoundingBox = 6;
+    private const float limitsDistance = 150f;
+    private MyPlane[] limits = new MyPlane[maxPlanesBoundingBox];
+
+    private void SetLimits()
+    {
+        limits[0] = new MyPlane(Vec3.Left, -limitsDistance);
+        limits[1] = new MyPlane(Vec3.Right, -limitsDistance);
+
+        limits[2] = new MyPlane(Vec3.Up, -limitsDistance);
+        limits[3] = new MyPlane(Vec3.Down, -limitsDistance);
+
+        limits[4] = new MyPlane(Vec3.Forward, -limitsDistance);
+        limits[5] = new MyPlane(Vec3.Back, -limitsDistance);
+    }
+
+    private void AddLimits(List<MyPlane> list)
+    {
+        foreach (MyPlane limit in limits)
+        {
+            list.Add(limit);
+        }
     }
 
     private void RemoveRedundantPlanes()
     {
         for (int i = 0; i < regions.Count; i++)
         {
-            for (int j = 0; j < regions[i].planes.Count; j++)
+            List<MyPlane> currentPlanes = new List<MyPlane>(regions[i].planes);
+            AddLimits(currentPlanes);
+
+            int planesCount = currentPlanes.Count;
+            bool[] isntRedundant = new bool[planesCount];
+
+            for (int j = 0; j < planesCount - 2; j++)
             {
-                if (IsPlaneRedundant(regions[i], regions[i].planes[j]))
+                for (int k = j + 1; k < planesCount - 1; k++)
                 {
-                    regions[i].planes.Remove(regions[i].planes[j]);
+                    for (int l = k + 1; l < planesCount; l++)
+                    {
+                        if (TryGetIntersectionVertex(currentPlanes[j], currentPlanes[k], currentPlanes[l], out Vec3 vertex))
+                        {
+                            if (IsInsideAllPlanes(vertex, currentPlanes))
+                            {
+                                isntRedundant[j] = true;
+                                isntRedundant[k] = true;
+                                isntRedundant[l] = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            for (int j = regions[i].planes.Count - 1; j >= 0; j--)
+            {
+                if (!isntRedundant[j])
+                {
+                    regions[i].planes.RemoveAt(j);
                 }
             }
         }
     }
 
-    private bool IsPlaneRedundant(Region region, MyPlane toCheckPlane)
+    private bool TryGetIntersectionVertex(MyPlane a, MyPlane b, MyPlane c, out Vec3 vertex)
     {
-        Vec3 toCheckPlaneClosestPoint = toCheckPlane.ClosestPointOnPlane(region.pos);
+        vertex = Vec3.Zero;
 
-        foreach (MyPlane regionPlane in region.planes)
+        Vector4 column1 = new Vector4(
+            a.Normal.x,
+            b.Normal.x,
+            c.Normal.x,
+            0f
+            );
+        Vector4 column2 = new Vector4(
+            a.Normal.y,
+            b.Normal.y,
+            c.Normal.y,
+            0f
+            );
+        Vector4 column3 = new Vector4(
+            a.Normal.z,
+            b.Normal.z,
+            c.Normal.z,
+            0f
+            );
+        Vector4 column4 = new Vector4(
+            0f,
+            0f,
+            0f,
+            1f
+            );
+
+        Mat4x4 normals = new Mat4x4(column1, column2, column3, column4);
+
+        if (Mathf.Abs(normals.determinant) < epsilon)
         {
-            if (!regionPlane.GetSide(toCheckPlaneClosestPoint))
+            return false;
+        }
+
+        Vector4 finalPosition = new Vector4(0f, 0f, 0f, 1f);
+        Vector4 distances = new Vector4(a.Distance, b.Distance, c.Distance, 1f);
+
+        finalPosition = normals.inverse * distances;
+
+        vertex = new Vec3(finalPosition.x, finalPosition.y, finalPosition.z);
+
+        return true;
+    }
+
+    private bool IsInsideAllPlanes(Vec3 vertex, List<MyPlane> planes)
+    {
+        foreach (MyPlane currentPlane in planes)
+        {
+            if (currentPlane.GetDistanceToPoint(vertex) < -MyPlane.epsilon)
             {
-                return true;
+                return false;
             }
         }
 
-        return false;
+        return true;
     }
 
     private MyPlane GetPlaneInBetween(Vec3 from, Vec3 to)
