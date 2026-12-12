@@ -1,7 +1,8 @@
 using UnityEngine;
 using System.Collections.Generic;
 using CustomMath;
-using UnityEditor.Rendering.BuiltIn.ShaderGraph;
+using Unity.Jobs;
+using System;
 
 public class RenderOptimization : MonoBehaviour
 {
@@ -16,14 +17,19 @@ public class RenderOptimization : MonoBehaviour
     [SerializeField] private float verticalFov;
 
     private const int precisionX = 5;
-    private const int precisionY = 2;
+    private const int precisionY = 5;
 
     [SerializeField] private float rayDistance = 1f;
     private Vec3[] raysDir = new Vec3[precisionX * precisionY];
     private Vec3[] raysCollisionPoint = new Vec3[precisionX * precisionY];
 
+    private const int maxFrustumPlanes = 6;
+    private MyPlane[] frustum = new MyPlane[maxFrustumPlanes];
+    private float cameraAspect;
+
     void Start()
     {
+        SetFrustum();
         SetWindowsRef();
         CalculateRays();
     }
@@ -37,6 +43,33 @@ public class RenderOptimization : MonoBehaviour
                 windows.Add(building.rooms[i].windows[j]);
             }
         }
+    }
+
+    private void SetFrustum()
+    {
+        Vec3 camPos = new Vec3(camera.transform.position);
+        Vec3 forward = new Vec3(camera.transform.forward);
+        Vec3 right = new Vec3(camera.transform.right);
+        Vec3 up = new Vec3(camera.transform.up);
+
+        Vec3 nearCenter = camPos + forward * camera.nearClipPlane;
+        Vec3 farCenter = camPos + forward * camera.farClipPlane;
+
+        frustum[0] = new MyPlane(forward, nearCenter);
+        frustum[1] = new MyPlane(-forward, farCenter);
+
+        float halfH = Mathf.Tan(horizontalFov * 0.5f * Mathf.Deg2Rad);
+        float halfV = Mathf.Tan(verticalFov * 0.5f * Mathf.Deg2Rad);
+
+        cameraAspect = halfH / halfV;
+
+        float farHalfWidth = halfH * camera.farClipPlane;
+        float farHalfHeight = halfV * camera.farClipPlane;
+
+        frustum[2] = new MyPlane(right + forward * halfH, camPos);
+        frustum[3] = new MyPlane(-right + forward * halfH, camPos);
+        frustum[4] = new MyPlane(-up + forward * halfV, camPos);
+        frustum[5] = new MyPlane(up + forward * halfV, camPos);
     }
 
     private void SetDrawableRooms()
@@ -153,7 +186,50 @@ public class RenderOptimization : MonoBehaviour
         CalculateRaysDir();
         CalculateRaysEnd();
         SetDrawableRooms();
+
+        SetFrustum();
+        SetDrawableFromFrustum();
     }
+
+    private void SetDrawableFromFrustum()
+    {
+        foreach (Room room in building.rooms)
+        {
+            foreach (GameObject item in room.items)
+            {
+                MeshFilter itemRenderer = item.GetComponent<MeshFilter>();
+
+                bool shouldDraw = false;
+
+                for (int i = 0; i < itemRenderer.mesh.vertices.Length; i++)
+                {
+                    Vector3 vertex = itemRenderer.gameObject.transform.TransformPoint(itemRenderer.mesh.vertices[i]);
+
+                    if (IsInsideFrustum(new Vec3(vertex.x, vertex.y, vertex.z)))
+                    {
+                        shouldDraw = true;
+                        break;
+                    }
+                }
+
+                itemRenderer.gameObject.SetActive(shouldDraw);
+            }
+        }
+    }
+
+    private bool IsInsideFrustum(Vec3 vertex)
+    {
+        foreach (MyPlane plane in frustum)
+        {
+            if (!plane.GetSide(vertex))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private void CalculateRaysDir()
     {
         float wideness = Mathf.Tan(horizontalFov * Mathf.Deg2Rad * 0.5f);
@@ -215,5 +291,11 @@ public class RenderOptimization : MonoBehaviour
     public void OnDrawGizmos()
     {
         DrawRays();
+
+       //Gizmos.matrix = Matrix4x4.TRS(camera.transform.position, camera.transform.rotation, Vector3.one);
+       //
+       //Gizmos.DrawFrustum(Vector3.zero, verticalFov, camera.farClipPlane, camera.nearClipPlane, cameraAspect);
+       //
+       //Gizmos.matrix = Matrix4x4.identity;
     }
 }
