@@ -107,6 +107,10 @@ public struct Quat
             Vec3 rotationX = this * new Vec3(1f, 0f, 0f);
             Vec3 rotationY = this * new Vec3(0f, 1f, 0f);
 
+            // cy·cz + sy·sx·sz         -cy·sz + sy·sx·cz    sy·cx  
+            // cx·sz                    cx·cz                -sx 
+            // -sy·cz + cy·sx·sz        sy·sz + cy·sx·cz     cy·cx 
+
             float m00 = rotationX.x; float m01 = rotationY.x; float m02 = rotationZ.x;
             float m10 = rotationX.y; float m11 = rotationY.y; float m12 = rotationZ.y;
             float m20 = rotationX.z; float m21 = rotationY.z; float m22 = rotationZ.z;
@@ -264,26 +268,41 @@ public struct Quat
         float m10 = right.y; float m11 = upwards.y; float m12 = forward.y;
         float m20 = right.z; float m21 = upwards.z; float m22 = forward.z;
 
-        float trace = m00 + m11 + m22;
+        // w^2 + x^2 + y^2 + z^2 = 1
 
+        //m00 = 1 - 2y^2 -2z^2   m01 = 2xy - 2wz       m02 = 2xz + 2wy
+        //m10 = 2xy + 2wz        m11 = 1 - 2x^2 -2z^2  m12 = 2yz - 2wx
+        //m20 = 2xz - 2wy        m21 = 2yz + 2wx       m22 = 1 - 2x^2 -2y^2
+
+        float trace = m00 + m11 + m22;
 
         Quat q = new Quat();
 
         if (trace > 0f)
         {
-            float scale = Mathf.Sqrt(trace + 1f) * 0.5f;
+            //trace = m00(1 - 2y^2 - 2z^2) + m11(1 - 2x^2 - 2z^2) + m22(1 - 2x^2 - 2y^2)
+
+            //trace = 3 - 4x^2 - 4y^2 - 4z^2 = 3 - 4(x^2 + y^2 + z^2)
+
+            //trace = 3 - 4(1 - w^2)
+
+            //trace = 4w^2 - 1
+
+            float scale = Mathf.Sqrt(trace + 1f) * 0.5f; // w
             q.w = scale;
 
-            //devuelven un vector que apunta en la dirección del eje sobre el cual está rotando el objeto
             q.x = (m21 - m12) / (scale * 4);
             q.y = (m02 - m20) / (scale * 4);
             q.z = (m10 - m01) / (scale * 4);
 
             return q.normalized;
         }
-        else if (m00 >= m11 && m00 >= m22)
+        else if (m00 >= m11 && m00 >= m22) //ejes mas grandes
         {
-            float scale = Mathf.Sqrt(1f + m00 - m11 - m22);
+            //scale = m00(1 - 2y^2 - 2z^2) - m11(1 - 2x^2 - 2z^2) - m22(1 - 2x^2 - 2y^2) = 4x^2 - 1
+
+            float scale = Mathf.Sqrt(1f + m00 - m11 - m22); //2x
+
             q.w = (m21 - m12) / (scale * 2f);
             q.x = scale / 2f;
             q.y = (m01 + m10) / (scale * 2f);
@@ -291,7 +310,10 @@ public struct Quat
         }
         else if (m11 >= m22)
         {
-            float scale = Mathf.Sqrt(1f + m11 - m00 - m22);
+            //scale = m11(1 - 2x^2 - 2z^2) -m00(1 - 2y^2 - 2z^2)  - m22(1 - 2x^2 - 2y^2) = 4y^2 - 1
+
+            float scale = Mathf.Sqrt(1f + m11 - m00 - m22); //2y
+
             q.w = (m02 - m20) / (scale * 2f);
             q.x = (m01 + m10) / (scale * 2f);
             q.y = scale / 2f;
@@ -299,7 +321,10 @@ public struct Quat
         }
         else
         {
-            float scale = Mathf.Sqrt(1f + m22 - m00 - m11);
+            //scale = m22(1 - 2x^2 - 2y^2) = 4x^2 - m00(1 - 2y^2 - 2z^2) - m11(1 - 2x^2 - 2z^2) = 4z^2 - 1
+
+            float scale = Mathf.Sqrt(1f + m22 - m00 - m11); //2z
+
             q.w = (m10 - m01) / (scale * 2f);
             q.x = (m02 + m20) / (scale * 2f);
             q.y = (m12 + m21) / (scale * 2f);
@@ -428,7 +453,13 @@ public struct Quat
         angle = 2f * MathF.Acos(q.w) * Mathf.Rad2Deg;
 
         // calcula el divisor necesario para sacar la escala del eje.
-        // sin(theta/2) equivale a la raíz cuadrada de (1 - w^2)
+
+        //sin(angle/2)^2 + cos(angle/2)^2 = 1
+
+        //sin(angle/2)^2 + w^2 = 1
+
+        //sin(angle/2) = sqr(1-w^2)
+
         float den = MathF.Sqrt(1f - q.w * q.w);
 
         if (den < epsilon)
