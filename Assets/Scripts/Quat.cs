@@ -203,7 +203,7 @@ public struct Quat
         Quat rotationY = new Quat(0f, Mathf.Sin(halfEulerRad.y), 0f, Mathf.Cos(halfEulerRad.y));
         Quat rotationZ = new Quat(0f, 0f, Mathf.Sin(halfEulerRad.z), Mathf.Cos(halfEulerRad.z));
 
-        return rotationZ * rotationX * rotationY;
+        return rotationY * rotationX * rotationZ;
     }
 
     public static Quat FromToRotation(Vec3 fromDirection, Vec3 toDirection)
