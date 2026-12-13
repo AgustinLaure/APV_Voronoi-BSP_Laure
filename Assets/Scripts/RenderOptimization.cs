@@ -195,24 +195,35 @@ public class RenderOptimization : MonoBehaviour
     {
         foreach (Room room in building.rooms)
         {
-            foreach (GameObject item in room.items)
+            if (!room.isDrawable)
             {
-                MeshFilter itemRenderer = item.GetComponent<MeshFilter>();
-
-                bool shouldDraw = false;
-
-                for (int i = 0; i < itemRenderer.mesh.vertices.Length; i++)
+                foreach (GameObject item in room.items)
                 {
-                    Vector3 vertex = itemRenderer.gameObject.transform.TransformPoint(itemRenderer.mesh.vertices[i]);
-
-                    if (IsInsideFrustum(new Vec3(vertex.x, vertex.y, vertex.z)))
-                    {
-                        shouldDraw = true;
-                        break;
-                    }
+                    item.SetActive(false);
                 }
+            }
+            else
+            {
+                foreach (GameObject item in room.items)
+                {
+                    MeshFilter itemRenderer = item.GetComponent<MeshFilter>();
 
-                itemRenderer.gameObject.SetActive(shouldDraw);
+                    Vector3[] vertices = itemRenderer.sharedMesh.vertices;
+                    bool shouldDraw = false;
+
+                    for (int i = 0; i < vertices.Length; i++)
+                    {
+                        Vector3 vertex = itemRenderer.gameObject.transform.TransformPoint(vertices[i]);
+
+                        if (IsInsideFrustum(new Vec3(vertex.x, vertex.y, vertex.z)))
+                        {
+                            shouldDraw = true;
+                            break;
+                        }
+                    }
+
+                    itemRenderer.gameObject.SetActive(shouldDraw);
+                }
             }
         }
     }
@@ -292,10 +303,10 @@ public class RenderOptimization : MonoBehaviour
     {
         DrawRays();
 
-       //Gizmos.matrix = Matrix4x4.TRS(camera.transform.position, camera.transform.rotation, Vector3.one);
-       //
-       //Gizmos.DrawFrustum(Vector3.zero, verticalFov, camera.farClipPlane, camera.nearClipPlane, cameraAspect);
-       //
-       //Gizmos.matrix = Matrix4x4.identity;
+        //Gizmos.matrix = Matrix4x4.TRS(camera.transform.position, camera.transform.rotation, Vector3.one);
+        //
+        //Gizmos.DrawFrustum(Vector3.zero, verticalFov, camera.farClipPlane, camera.nearClipPlane, cameraAspect);
+        //
+        //Gizmos.matrix = Matrix4x4.identity;
     }
 }
